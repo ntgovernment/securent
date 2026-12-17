@@ -90,6 +90,26 @@ test("enhances event navigation after the legacy script populates links, without
   });
 });
 
+test("keeps the sticky share panel below the event navigation", async () => {
+  await withPage(async ({ window, nav, flush }) => {
+    const shareContainer = window.document.createElement("div");
+    const share = window.document.createElement("section");
+    share.className = "ntg-social-share";
+    shareContainer.append(share);
+    nav.parentElement.append(shareContainer);
+    nav.getBoundingClientRect = () => ({ top: 16, bottom: 240 });
+
+    initializeEventNavigation(window);
+    await flush();
+    assert.equal(shareContainer.style.getPropertyValue("--ntg-social-share-sticky-top"), "256px");
+
+    nav.getBoundingClientRect = () => ({ top: 200, bottom: 424 });
+    window.dispatchEvent(new window.Event("scroll"));
+    await flush();
+    assert.equal(shareContainer.style.getPropertyValue("--ntg-social-share-sticky-top"), "16px");
+  });
+});
+
 test("adds Latest update callout headings to event navigation in document order", async () => {
   await withPage(async ({ window, nav, headings, populate, flush }) => {
     const latestUpdate = window.document.createElement("section");

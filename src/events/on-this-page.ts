@@ -6,6 +6,8 @@ export function initializeEventNavigation(window: Window & typeof globalThis) {
   nav.classList.add("ntg-on-this-page");
   nav.setAttribute("role", "navigation");
   nav.setAttribute("aria-label", "On this page");
+  const share = nav.parentElement?.querySelector<HTMLElement>(".ntg-social-share");
+  const shareContainer = share?.parentElement;
   let frame: number | undefined;
   let followHash = true;
   let accordions: { heading: HTMLElement; button: HTMLButtonElement; panel: HTMLElement; label: string }[] = [];
@@ -19,6 +21,13 @@ export function initializeEventNavigation(window: Window & typeof globalThis) {
 
   const update = () => {
     frame = undefined;
+    if (shareContainer) {
+      const navBounds = nav.getBoundingClientRect();
+      const shareTop = window.innerWidth >= 768 && navBounds.top <= 17
+        ? Math.ceil(navBounds.bottom + 16)
+        : 16;
+      shareContainer.style.setProperty("--ntg-social-share-sticky-top", `${shareTop}px`);
+    }
     const headings = [...main.querySelectorAll<HTMLElement>(
       "h2:not(.accordion-header), .ntg-accordion .accordion-header, .ntg-callout__content.latest-update h3",
     )];
