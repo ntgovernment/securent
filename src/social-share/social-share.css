@@ -119,3 +119,11 @@ button.ntg-social-share__link {
   border: 1px solid var(--clr-text-default);
   color: var(--clr-text-default);
 }
+
+@media (min-width: 768px) {
+  main#content .float-right.mt-5:has(> .ntg-social-share) {
+    position: sticky;
+    top: var(--ntg-social-share-sticky-top, 16px);
+    z-index: 2;
+  }
+}
