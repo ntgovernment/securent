@@ -288,6 +288,7 @@ export default defineConfig({
         "alerts-listing": "./src/alerts-listing/alerts-listing.js",
         "media-releases": "./src/media-releases/media-releases.js",
         "latest-media-releases": "./src/media-releases/latest-media-releases.js",
+        "warning-accordion-auto": "./src/events/warning-accordion-auto.js",
         pagination: "./src/pagination/pagination.css",
         "more-updates-cards": "./src/alerts-listing/more-updates-cards.css",
         "warning-accordion": "./src/css/components/warning-accordion.css",
@@ -320,6 +321,7 @@ export default defineConfig({
           chunk.name === "alerts-listing" ||
           chunk.name === "media-releases" ||
           chunk.name === "latest-media-releases" ||
+          chunk.name === "warning-accordion-auto" ||
           chunk.name === "social-share" ||
           chunk.name === "search-results" ||
           chunk.name === "local-conditions"

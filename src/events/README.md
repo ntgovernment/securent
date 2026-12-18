@@ -81,6 +81,27 @@ Keep the stylesheet version current in local captures and CMS references wheneve
 
 Run `node --test src/events/warning-accordion.test.mjs` to verify summary-driven accents, compatibility with outer warning-level classes, and the decreasing-threat header accent, then `npm run build` to regenerate the standalone stylesheets. In the event preview, confirm advice and decreasing threat are yellow, watch and act is orange, and emergency warning is red. Decreasing threat must keep its own label and use the hazard-specific Advice WEBP. Changing the summary modifier must update the accent without adding a class to `<details>`. Check that every level has the same light gray hover shadow and that opening and closing still works. Publish the rebuilt stylesheets and refresh their CMS cache references together.
 
+## Automatic warning content
+
+Load the standalone `dist/warning-accordion-auto.js` module on event pages that contain warning accordions. For a Matrix accordion in Automatic mode, render its selected option and media release URL as attributes on the existing `<details>` element:
+
+```html
+<details class="warning-accordion"
+         data-options="%asset_metadata_warning-accordion.options%"
+         data-media-release="%asset_metadata_warning-accordion.media-release%">
+  ...
+</details>
+<script type="module" src="PUBLISHED-URL-OF-warning-accordion-auto.js"></script>
+```
+
+The script processes only `data-options="auto"`; Manual accordions are not changed and do not trigger a datastore request. It fetches the same-origin mapped-warnings integration (`/_design/integrations/mapped-warnings`), once per page, then matches `data-media-release` to the record's `WebVersionURL`. Matching ignores the URL scheme, trailing slash, query and fragment, and an optional final `/t` text-view suffix; host and path must otherwise match.
+
+The matched record must contain a non-empty `WebVersionURL`, `emergencyType`, `warningLevel`, `location`, and `blurb`. `blurb` is plain text and is displayed as at most its first 150 whitespace-delimited words. A single location string remains one bullet; an array is rendered as separate bullets. The summary is generated from the type and level, the warning level and hazard icon use the existing warning conventions, and More information links to the URL in `data-media-release`. `decreasing_threat` retains its label and accent and uses the hazard-specific Advice icon. Datastore text is inserted as text, not HTML.
+
+If the datastore request fails, no matching record exists, the URL is invalid or ambiguous, required fields are missing, or the markup cannot be updated, the Automatic accordion is hidden. Errors are logged to the browser console; no visible editor or public error message is currently provided. Ensure the mapped-warnings integration returns a non-empty `WebVersionURL` and `blurb` as well as its existing type, level and location fields. Some existing records may have a blurb but a null `WebVersionURL`; such records cannot be matched and will not populate an accordion. The local preview fixture includes one synthetic Automatic example; do not treat its blurb as live warning information.
+
+Publish `dist/warning-accordion-auto.js` and its `dist/SecureNT_files/` dependencies together through the Matrix bridge, include the module on event pages, and refresh the asset cache. Run `node --test src/events/warning-accordion-auto.test.mjs src/events/warning-accordion.test.mjs`, then `npm run build`. In the local event capture, verify that the synthetic Automatic example updates from the mapped-warnings preview while the remaining Manual accordions remain unchanged.
+
 ## On This Page
 
 The event sidebar retains its legacy in-page menu container:

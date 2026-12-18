@@ -29,9 +29,11 @@
   },
   {
     "campaignId": "06307b92915bcbf880dd45f3fd0b4217",
+    "WebVersionURL": "http://createsend.com/t/t-A4C0031B3B1F6F852540EF23F30FEDED",
     "emergencyType": "bushfire",
     "warningLevel": "advice",
     "location": "Jenkins Road, WEDDELL",
+    "blurb": "Synthetic automatic warning preview. Stay informed, follow directions from emergency services and avoid the affected area.",
     "region": ["Greater Darwin, Palmerston and Litchfield"]
   }
 ]
