@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Window } from "happy-dom";
 import {
-  findWarningRecord, initializeAutomaticWarningAccordions, normalizeReleaseUrl, prepareWarningContent,
+  findWarningRecord, initializeAutomaticWarningAccordions, mappedWarningsEndpointForHost,
+  normalizeReleaseUrl, prepareWarningContent,
 } from "./warning-accordion-auto.mjs";
 
 const releaseUrl = "https://createsend.com/t/t-release-1/t";
@@ -47,6 +48,18 @@ test("normalizes release URL scheme, trailing slash and text-view suffix", () =>
   assert.equal(normalizeReleaseUrl("http://createsend.com/t/t-release-1/"), "createsend.com/t/t-release-1");
   assert.equal(normalizeReleaseUrl("https://createsend.com/t/t-release-1?source=feed#body"), "createsend.com/t/t-release-1");
   assert.equal(normalizeReleaseUrl("javascript:alert(1)"), null);
+});
+
+test("selects the same-origin datastore endpoint for the dev host", () => {
+  assert.equal(
+    mappedWarningsEndpointForHost("ntgov-web-dev.matrix.squiz.cloud"),
+    "https://ntgov-web-dev.matrix.squiz.cloud/securent/_design/integrations/mapped-warnings",
+  );
+  assert.equal(mappedWarningsEndpointForHost("127.0.0.1"), "/api/media-releases/mapped-warnings");
+  assert.equal(
+    mappedWarningsEndpointForHost("securent.nt.gov.au"),
+    "https://securent.nt.gov.au/_design/integrations/mapped-warnings",
+  );
 });
 
 test("requires exactly one matching datastore record", () => {
@@ -109,11 +122,14 @@ test("hides unmatched or incomplete Automatic accordions", async () => {
   await withWindow(
     `${accordionMarkup("auto")}${accordionMarkup("auto", "https://createsend.com/t/no-match")}`,
     async (window) => {
+      const warnings = [];
       await initializeAutomaticWarningAccordions({
         root: window.document,
         fetcher: async () => ({ ok: true, json: async () => [{ ...record, blurb: "" }] }),
+        logger: { warn: (...args) => warnings.push(args), error: () => {} },
       });
       assert.deepEqual([...window.document.querySelectorAll("details")].map((element) => element.hidden), [true, true]);
+      assert.equal(warnings.length, 2);
     },
   );
 });

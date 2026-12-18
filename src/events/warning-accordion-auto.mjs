@@ -21,6 +21,15 @@ const warningLevels = new Map([
 ]);
 
 const warningLevelClasses = [...warningLevels.values()].map(({ slug }) => `warning-level-${slug}`);
+const localPreviewHosts = new Set(["localhost", "127.0.0.1", "::1"]);
+const mappedWarningsEndpoints = new Map([
+  ["ntgov-web-dev.matrix.squiz.cloud", "https://ntgov-web-dev.matrix.squiz.cloud/securent/_design/integrations/mapped-warnings"],
+]);
+
+export function mappedWarningsEndpointForHost(hostname, fallback = mappedWarningsEndpoint) {
+  if (localPreviewHosts.has(hostname)) return "/api/media-releases/mapped-warnings";
+  return mappedWarningsEndpoints.get(hostname) || fallback;
+}
 
 function normalizedKey(value) {
   return value.trim().toLocaleLowerCase("en").replace(/[_-]+/g, " ").replace(/\s+/g, " ");
@@ -151,8 +160,19 @@ export async function initializeAutomaticWarningAccordions({
     try {
       const releaseUrl = accordion.dataset.mediaRelease;
       const record = findWarningRecord(records, releaseUrl);
-      const content = record && prepareWarningContent(record, releaseUrl);
-      if (content && applyWarningContent(accordion, content)) continue;
+      if (!record) {
+        logger.warn("No mapped warning record matched the automatic accordion URL", releaseUrl);
+        accordion.hidden = true;
+        continue;
+      }
+      const content = prepareWarningContent(record, releaseUrl);
+      if (!content) {
+        logger.warn("Mapped warning record is missing supported type, level, location, or blurb", releaseUrl);
+        accordion.hidden = true;
+        continue;
+      }
+      if (applyWarningContent(accordion, content)) continue;
+      logger.warn("Automatic warning accordion markup is missing required elements", releaseUrl);
       accordion.hidden = true;
     } catch (error) {
       logger.error("Unable to populate an automatic warning accordion", error);
