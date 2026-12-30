@@ -70,7 +70,7 @@ export function prepareWarningContent(record, releaseUrl) {
   const locationValues = Array.isArray(record?.location) ? record.location : [record?.location];
   const locations = locationValues
     .filter((location) => typeof location === "string")
-    .map((location) => location.trim())
+    .map((location) => location.trim().replace(/\.$/, "").trimEnd())
     .filter(Boolean);
   if (!type || !level || !locations.length || typeof record.blurb !== "string" || !record.blurb.trim()) return null;
 
@@ -110,6 +110,7 @@ function setBlurb(container, blurb) {
   let words = 0;
   let inWord = false;
   let truncated = false;
+  let lastText = null;
 
   function copyNodes(source, destination) {
     for (const node of source.childNodes) {
@@ -129,7 +130,11 @@ function setBlurb(container, blurb) {
           }
           text += part;
         }
-        if (text) destination.append(document.createTextNode(text));
+        if (text) {
+          const textNode = document.createTextNode(text);
+          destination.append(textNode);
+          if (/\S/.test(text)) lastText = textNode;
+        }
         continue;
       }
       if (node.nodeType !== 1) continue;
@@ -159,6 +164,7 @@ function setBlurb(container, blurb) {
   }
 
   copyNodes(template.content, fragment);
+  if (truncated) lastText.data = `${lastText.data.trimEnd()}...`;
   if (!fragment.children.length) {
     const paragraph = document.createElement("p");
     paragraph.append(fragment);

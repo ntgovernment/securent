@@ -90,6 +90,25 @@ test("validates required datastore fields", () => {
   assert.equal(prepareWarningContent({ ...record, warningLevel: "unknown" }, releaseUrl), null);
 });
 
+test("removes trailing full stops from automatic location bullets", async () => {
+  const locations = [" West Arnhem. ", "St. John.", "Darwin", "."];
+  await withWindow(`${accordionMarkup("auto")}${accordionMarkup("manual")}`, async (window) => {
+    const [automatic, manual] = window.document.querySelectorAll("details");
+    manual.querySelector(".warning-accordion__location > span").textContent = "Manual place.";
+    await initializeAutomaticWarningAccordions({
+      root: window.document,
+      fetcher: async () => ({ ok: true, json: async () => [{ ...record, location: locations }] }),
+    });
+    assert.deepEqual(
+      [...automatic.querySelectorAll(".warning-accordion__location > span")].map((element) => element.textContent),
+      ["West Arnhem", "St. John", "Darwin"],
+    );
+    assert.equal(manual.querySelector(".warning-accordion__location > span").textContent, "Manual place.");
+  });
+  assert.deepEqual(prepareWarningContent({ ...record, location: " West Arnhem. " }, releaseUrl).locations, ["West Arnhem"]);
+  assert.equal(prepareWarningContent({ ...record, location: "." }, releaseUrl), null);
+});
+
 test("shows loading states until automatic warnings finish, without changing manual accordions", async () => {
   await withWindow(`${accordionMarkup(" AUTO ")}${accordionMarkup("auto")}${accordionMarkup("manual")}`, async (window) => {
     let resolveFetch;
@@ -184,8 +203,48 @@ test("limits rendered HTML to 150 words without splitting tags or counting attri
     const body = window.document.querySelector(".wysiwyg_123");
     assert.equal(body.querySelector("strong").textContent, "next");
     assert.equal(body.querySelectorAll("li")[0].textContent, "nextword");
-    assert.equal(body.querySelectorAll("li")[1].textContent.trim(), "last");
+    assert.equal(body.querySelectorAll("li")[1].textContent.trim(), "last...");
     assert.equal(body.textContent.includes("extra"), false);
+  });
+});
+
+test("adds an ellipsis only when a blurb exceeds 150 words", async () => {
+  for (const count of [149, 150, 151]) {
+    const words = Array.from({ length: count }, (_, index) => `word${index}`).join(" ");
+    await withWindow(accordionMarkup("auto"), async (window) => {
+      await initializeAutomaticWarningAccordions({
+        root: window.document,
+        fetcher: async () => ({ ok: true, json: async () => [{ ...record, blurb: `${words}   ` }] }),
+      });
+      const body = window.document.querySelector(".wysiwyg_123");
+      const expected = Array.from({ length: Math.min(count, 150) }, (_, index) => `word${index}`).join(" ");
+      assert.equal(body.textContent.trim(), `${expected}${count > 150 ? "..." : ""}`);
+    });
+  }
+});
+
+test("places the ellipsis after the last visible word across HTML elements", async () => {
+  const words = Array.from({ length: 149 }, (_, index) => `word${index}`).join(" ");
+  const blurb = `<p>${words} <strong>last </strong></p><p>omitted</p>`;
+  await withWindow(accordionMarkup("auto"), async (window) => {
+    await initializeAutomaticWarningAccordions({
+      root: window.document,
+      fetcher: async () => ({ ok: true, json: async () => [{ ...record, blurb }] }),
+    });
+    const body = window.document.querySelector(".wysiwyg_123");
+    assert.equal(body.querySelector("strong").textContent, "last...");
+    assert.equal(body.querySelectorAll("p").length, 1);
+  });
+});
+
+test("does not count discarded markup as truncated content", async () => {
+  const words = Array.from({ length: 150 }, (_, index) => `word${index}`).join(" ");
+  await withWindow(accordionMarkup("auto"), async (window) => {
+    await initializeAutomaticWarningAccordions({
+      root: window.document,
+      fetcher: async () => ({ ok: true, json: async () => [{ ...record, blurb: `<p>${words}</p><script>ignored</script>` }] }),
+    });
+    assert.equal(window.document.querySelector(".wysiwyg_123").textContent, words);
   });
 });
 
