@@ -53,15 +53,33 @@ test("existing outer warning-level classes still set the accent", async () => {
   });
 });
 
+test("loading skeleton selectors target only unready automatic accordions and respect reduced motion", async () => {
+  await withAccordion(({ window, accordion }) => {
+    const selector = '.warning-accordion[data-options~="auto" i]:not([data-warning-ready])';
+    accordion.dataset.options = " AUTO ";
+    assert.equal(accordion.matches(selector), true);
+    accordion.dataset.warningReady = "";
+    assert.equal(accordion.matches(selector), false);
+    delete accordion.dataset.warningReady;
+    accordion.dataset.options = "manual";
+    assert.equal(accordion.matches(selector), false);
+    assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?animation: none/);
+    assert.match(css, /@media \(scripting: none\)/);
+  });
+});
+
 test("hovering a warning link preserves its padding against site-wide hover styles", async () => {
   const window = new Window();
   try {
     window.document.head.innerHTML = `<style>${css.replace('@import "../tokens.css";', "")}</style>`;
     const rules = Array.from(window.document.styleSheets[0].cssRules);
-    const linkRule = rules.find((rule) => rule.selectorText === ".warning-accordion__body a");
-    const hoverRule = rules.find((rule) => rule.selectorText === ".warning-accordion__body a:hover");
+    const linkRule = rules.find((rule) => rule.selectorText === ".warning-accordion__body > a");
+    const hoverRule = rules.find((rule) => rule.selectorText === ".warning-accordion__body > a:hover");
     assert.ok(linkRule);
     assert.ok(hoverRule);
+    window.document.body.innerHTML = '<div class="warning-accordion__body"><div><a>Inline link</a></div><a>More information</a></div>';
+    assert.equal(window.document.querySelectorAll(linkRule.selectorText).length, 1);
+    assert.equal(window.document.querySelector(linkRule.selectorText).textContent, "More information");
     assert.notEqual(linkRule.style.paddingBottom, "");
     assert.equal(hoverRule.style.paddingBottom, linkRule.style.paddingBottom);
     assert.equal(hoverRule.style.textDecoration, "underline");

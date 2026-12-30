@@ -84,17 +84,48 @@ test("requires exactly one matching datastore record", () => {
   assert.equal(findWarningRecord([record, { ...record }], releaseUrl), null);
 });
 
-test("validates fields and truncates datastore blurbs to 150 words", () => {
-  const blurb = Array.from({ length: 151 }, (_, index) => `word${index}`).join(" ");
-  const content = prepareWarningContent({ ...record, blurb }, releaseUrl);
-  assert.equal(content.blurb.split(" ").length, 150);
-  assert.equal(content.blurb.endsWith("word149"), true);
+test("validates required datastore fields", () => {
+  assert.equal(prepareWarningContent(record, releaseUrl).blurb, record.blurb);
   assert.equal(prepareWarningContent({ ...record, blurb: "" }, releaseUrl), null);
   assert.equal(prepareWarningContent({ ...record, warningLevel: "unknown" }, releaseUrl), null);
 });
 
+test("shows loading states until automatic warnings finish, without changing manual accordions", async () => {
+  await withWindow(`${accordionMarkup(" AUTO ")}${accordionMarkup("auto")}${accordionMarkup("manual")}`, async (window) => {
+    let resolveFetch;
+    const fetchPending = new Promise((resolve) => { resolveFetch = resolve; });
+    const [automatic, unmatched, manual] = window.document.querySelectorAll("details");
+    unmatched.dataset.mediaRelease = "https://createsend.com/t/no-match";
+    automatic.setAttribute("aria-busy", "false");
+    const pending = initializeAutomaticWarningAccordions({
+      root: window.document,
+      fetcher: () => fetchPending,
+      logger: { warn: () => {} },
+    });
+
+    assert.equal(automatic.getAttribute("aria-busy"), "true");
+    assert.equal(unmatched.getAttribute("aria-busy"), "true");
+    assert.equal(manual.hasAttribute("aria-busy"), false);
+    assert.equal(automatic.hasAttribute("data-warning-ready"), false);
+    assert.equal(window.document.querySelectorAll('[role="status"]').length, 2);
+
+    resolveFetch({ ok: true, json: async () => [record] });
+    await pending;
+    assert.equal(automatic.hasAttribute("data-warning-ready"), true);
+    assert.equal(automatic.getAttribute("aria-busy"), "false");
+    assert.equal(automatic.hidden, false);
+    assert.equal(unmatched.hidden, true);
+    assert.equal(unmatched.hasAttribute("aria-busy"), false);
+    assert.equal(manual.hasAttribute("data-warning-ready"), false);
+    assert.equal(window.document.querySelectorAll('[role="status"]').length, 0);
+  });
+});
+
 test("populates Automatic accordions safely and leaves Manual accordions unchanged", async () => {
-  const unsafeBlurb = "<img src=x onerror=alert(1)> warning details";
+  const blurb = '<p onclick="alert(1)">Warning <strong>details</strong></p><ul><li>Stay safe</li></ul>' +
+    '<p><a href="https://example.com/advice" onclick="alert(1)">Advice</a> ' +
+    '<a href="javascript:alert(1)">Bad link</a><img src=x onerror=alert(1)>' +
+    '<script>alert(1)</script><svg><a href="javascript:alert(1)">unsafe</a></svg></p>';
   await withWindow(
     `${accordionMarkup("auto")}${accordionMarkup("auto")}${accordionMarkup("manual")}`,
     async (window) => {
@@ -105,7 +136,7 @@ test("populates Automatic accordions safely and leaves Manual accordions unchang
         fetcher: async (url) => {
           requests += 1;
           assert.equal(url, "/mapped");
-          return { ok: true, json: async () => [{ ...record, blurb: unsafeBlurb }] };
+          return { ok: true, json: async () => [{ ...record, blurb }] };
         },
       });
 
@@ -113,7 +144,7 @@ test("populates Automatic accordions safely and leaves Manual accordions unchang
       assert.equal(requests, 1);
       assert.equal(automatic.hidden, false);
       assert.equal(automaticAgain.hidden, false);
-      assert.equal(automaticAgain.querySelector(".wysiwyg_123 p").textContent, unsafeBlurb);
+      assert.equal(automaticAgain.querySelector(".wysiwyg_123 strong").textContent, "details");
       assert.equal(automatic.classList.contains("warning-level-decreasing_threat"), true);
       assert.equal(automatic.querySelector(".warning-accordion__level").textContent, "decreasing threat");
       assert.match(automatic.querySelector(".warning-accordion__title").textContent, /^Storm decreasing threat is now active/);
@@ -122,8 +153,15 @@ test("populates Automatic accordions safely and leaves Manual accordions unchang
         [...automatic.querySelectorAll(".warning-accordion__location > span")].map((element) => element.textContent),
         record.location,
       );
-      assert.equal(automatic.querySelector(".wysiwyg_123 p").textContent, unsafeBlurb);
-      assert.equal(automatic.querySelector(".wysiwyg_123 img"), null);
+      const body = automatic.querySelector(".wysiwyg_123");
+      assert.equal(body.querySelector("p").textContent, "Warning details");
+      assert.equal(body.querySelector("p").hasAttribute("onclick"), false);
+      assert.equal(body.querySelector("ul li").textContent, "Stay safe");
+      assert.equal(body.querySelector("a").getAttribute("href"), "https://example.com/advice");
+      assert.equal(body.querySelector("a").hasAttribute("onclick"), false);
+      assert.equal(body.querySelectorAll("a")[1].hasAttribute("href"), false);
+      assert.equal(body.querySelector("img, script, svg"), null);
+      assert.equal(body.textContent.includes("alert(1)"), false);
       assert.equal(automatic.querySelector(".warning-accordion__body > a").getAttribute("href"), releaseUrl);
 
       assert.equal(manual.hidden, false);
@@ -132,6 +170,33 @@ test("populates Automatic accordions safely and leaves Manual accordions unchang
       assert.equal(manual.querySelector(".warning-accordion__body > a").getAttribute("href"), "https://example.com/manual");
     },
   );
+});
+
+test("limits rendered HTML to 150 words without splitting tags or counting attributes", async () => {
+  const words = Array.from({ length: 148 }, (_, index) => `word${index}`).join(" ");
+  const blurb = `<p>${words}</p><ul><li><strong>next</strong>word</li>` +
+    '<li><a href="https://example.com/advice">last &amp; extra</a></li></ul>';
+  await withWindow(accordionMarkup("auto"), async (window) => {
+    await initializeAutomaticWarningAccordions({
+      root: window.document,
+      fetcher: async () => ({ ok: true, json: async () => [{ ...record, blurb }] }),
+    });
+    const body = window.document.querySelector(".wysiwyg_123");
+    assert.equal(body.querySelector("strong").textContent, "next");
+    assert.equal(body.querySelectorAll("li")[0].textContent, "nextword");
+    assert.equal(body.querySelectorAll("li")[1].textContent.trim(), "last");
+    assert.equal(body.textContent.includes("extra"), false);
+  });
+});
+
+test("continues to render plain-text blurbs", async () => {
+  await withWindow(accordionMarkup("auto"), async (window) => {
+    await initializeAutomaticWarningAccordions({
+      root: window.document,
+      fetcher: async () => ({ ok: true, json: async () => [record] }),
+    });
+    assert.equal(window.document.querySelector(".wysiwyg_123 p").textContent, "Warning details");
+  });
 });
 
 test("hides unmatched or incomplete Automatic accordions", async () => {
@@ -159,6 +224,8 @@ test("hides Automatic accordions and reports datastore fetch failures", async ()
       logger: { error: (...args) => errors.push(args) },
     });
     assert.equal(window.document.querySelector("details").hidden, true);
+    assert.equal(window.document.querySelector("details").hasAttribute("aria-busy"), false);
+    assert.equal(window.document.querySelector('[role="status"]'), null);
     assert.match(String(errors[0][1]), /offline/);
   });
 });

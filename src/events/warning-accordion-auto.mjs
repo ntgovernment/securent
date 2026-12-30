@@ -25,6 +25,12 @@ const localPreviewHosts = new Set(["localhost", "127.0.0.1", "::1"]);
 const mappedWarningsEndpoints = new Map([
   ["ntgov-web-dev.matrix.squiz.cloud", "https://ntgov-web-dev.matrix.squiz.cloud/securent/_design/integrations/mapped-warnings"],
 ]);
+const blurbTags = new Set([
+  "a", "b", "blockquote", "br", "div", "em", "h2", "h3", "h4", "h5", "h6",
+  "i", "li", "ol", "p", "span", "strong", "u", "ul",
+]);
+const blurbBlocks = new Set(["blockquote", "br", "div", "h2", "h3", "h4", "h5", "h6", "li", "ol", "p", "ul"]);
+const discardedBlurbTags = new Set(["embed", "iframe", "math", "object", "script", "style", "svg", "template"]);
 
 export function mappedWarningsEndpointForHost(hostname, fallback = mappedWarningsEndpoint) {
   if (localPreviewHosts.has(hostname)) return "/api/media-releases/mapped-warnings";
@@ -70,10 +76,7 @@ export function prepareWarningContent(record, releaseUrl) {
 
   const url = typeof releaseUrl === "string" ? releaseUrl.trim() : "";
   if (!normalizeReleaseUrl(url)) return null;
-  const blurb = record.blurb.trim().replace(/\s+/g, " ").split(" ").slice(0, 150).join(" ");
-  if (!blurb) return null;
-
-  return { type, level, locations, blurb, url };
+  return { type, level, locations, blurb: record.blurb.trim(), url };
 }
 
 function setSummary(title, { type, level }) {
@@ -100,9 +103,69 @@ function setLocations(container, locations) {
 }
 
 function setBlurb(container, blurb) {
-  const paragraph = container.ownerDocument.createElement("p");
-  paragraph.textContent = blurb;
-  container.replaceChildren(paragraph);
+  const document = container.ownerDocument;
+  const template = document.createElement("template");
+  template.innerHTML = blurb;
+  const fragment = document.createDocumentFragment();
+  let words = 0;
+  let inWord = false;
+  let truncated = false;
+
+  function copyNodes(source, destination) {
+    for (const node of source.childNodes) {
+      if (truncated) break;
+      if (node.nodeType === 3) {
+        let text = "";
+        for (const part of node.data.match(/\s+|\S+/g) || []) {
+          if (/^\s/.test(part)) {
+            inWord = false;
+          } else if (!inWord) {
+            if (words === 150) {
+              truncated = true;
+              break;
+            }
+            words += 1;
+            inWord = true;
+          }
+          text += part;
+        }
+        if (text) destination.append(document.createTextNode(text));
+        continue;
+      }
+      if (node.nodeType !== 1) continue;
+      const tag = node.localName;
+      if (discardedBlurbTags.has(tag)) continue;
+      const isBlock = blurbBlocks.has(tag);
+      if (isBlock) inWord = false;
+      if (blurbTags.has(tag)) {
+        const element = document.createElement(tag);
+        if (tag === "a" && node.hasAttribute("href")) {
+          try {
+            const href = new URL(node.getAttribute("href"), document.baseURI);
+            if (["http:", "https:", "mailto:", "tel:"].includes(href.protocol)) {
+              element.setAttribute("href", href.href);
+            }
+          } catch {
+            // Invalid links remain as text.
+          }
+        }
+        copyNodes(node, element);
+        if (element.hasChildNodes() || tag === "br") destination.append(element);
+      } else {
+        copyNodes(node, destination);
+      }
+      if (isBlock) inWord = false;
+    }
+  }
+
+  copyNodes(template.content, fragment);
+  if (!fragment.children.length) {
+    const paragraph = document.createElement("p");
+    paragraph.append(fragment);
+    container.replaceChildren(paragraph);
+  } else {
+    container.replaceChildren(fragment);
+  }
 }
 
 function applyWarningContent(accordion, content) {
@@ -147,12 +210,34 @@ export async function initializeAutomaticWarningAccordions({
     .filter((accordion) => accordion.dataset.options.trim().toLocaleLowerCase("en") === "auto");
   if (!accordions.length) return;
 
+  const loadingStates = new Map(accordions.map((accordion) => {
+    const status = accordion.ownerDocument.createElement("span");
+    status.className = "warning-accordion__loading-status";
+    status.setAttribute("role", "status");
+    status.textContent = "Loading warning";
+    accordion.before(status);
+    const previousBusy = accordion.getAttribute("aria-busy");
+    accordion.setAttribute("aria-busy", "true");
+    accordion.removeAttribute("data-warning-ready");
+    accordion.hidden = false;
+    return [accordion, { status, previousBusy }];
+  }));
+  function finishLoading(accordion) {
+    const { status, previousBusy } = loadingStates.get(accordion);
+    status.remove();
+    if (previousBusy === null) accordion.removeAttribute("aria-busy");
+    else accordion.setAttribute("aria-busy", previousBusy);
+  }
+
   let records;
   try {
     records = await fetchMappedWarnings(fetcher, endpoint);
   } catch (error) {
     logger.error("Unable to populate automatic warning accordions", error);
-    accordions.forEach((accordion) => { accordion.hidden = true; });
+    accordions.forEach((accordion) => {
+      accordion.hidden = true;
+      finishLoading(accordion);
+    });
     return;
   }
 
@@ -171,12 +256,17 @@ export async function initializeAutomaticWarningAccordions({
         accordion.hidden = true;
         continue;
       }
-      if (applyWarningContent(accordion, content)) continue;
+      if (applyWarningContent(accordion, content)) {
+        accordion.setAttribute("data-warning-ready", "");
+        continue;
+      }
       logger.warn("Automatic warning accordion markup is missing required elements", releaseUrl);
       accordion.hidden = true;
     } catch (error) {
       logger.error("Unable to populate an automatic warning accordion", error);
       accordion.hidden = true;
+    } finally {
+      finishLoading(accordion);
     }
   }
 }
