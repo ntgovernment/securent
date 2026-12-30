@@ -98,7 +98,8 @@ securent/
 │   ├── media-releases.js
 │   ├── latest-media-releases.js
 │   ├── SecureNT_files/autocomplete.js # Shared search, sorting and date dependency
-│   ├── SecureNT_files/media-release-card.js # Shared warning cards, feeds and curation
+│   ├── SecureNT_files/feeds.js        # Shared warning feed dependency
+│   ├── SecureNT_files/media-release-card.js # Shared warning cards and curation
 │   ├── SecureNT_files/page-window.js  # Shared pagination dependency
 │   ├── SecureNT_files/*.webp          # Generated AWS hazard pictograms for media-release cards
 │   ├── more-updates-cards.css
@@ -242,7 +243,7 @@ Matrix keyword attributes are no longer required or read. Remove the old `data-f
 
 Source integrations must return raw JSON (an array or an object containing a `Results` array), while the mapped-warnings integration must return a JSON array, not a site-wrapped page or login response. Production requests use the configured absolute URLs and require CORS permission if the page origin differs. Available sources still render if another source fails, with a partial-feed notice; total feed failure shows an unavailable state and logs an `AggregateError` containing the underlying failures. Expand its `errors` list in DevTools to distinguish HTTP failures and invalid JSON. Feed page metadata is ignored; the listing reports when no warnings match.
 
-This HTML is a local preview shell, not a Vite production HTML entry. For Matrix integration, use the listing markup and built media-release CSS/JS alongside the shared theme and pagination CSS. Include the listing script once with `type="module"`. Publish `dist/SecureNT_files/autocomplete.js` and `dist/SecureNT_files/page-window.js` with both full listing bundles, and `dist/SecureNT_files/nt-localities.js` with the Current warnings bundle. Publish `dist/SecureNT_files/media-release-card.js` and all generated `dist/SecureNT_files/*.webp` AWS pictograms with the current-warnings and latest-three bundles. Preserve the relative paths of these shared assets. The ignore rules keep captured assets excluded while allowing these generated dependencies to be tracked. Rebuild and refresh the page and CMS asset versions together when shipping changes.
+This HTML is a local preview shell, not a Vite production HTML entry. For Matrix integration, use the listing markup and built media-release CSS/JS alongside the shared theme and pagination CSS. Include the listing script once with `type="module"`. Publish `dist/SecureNT_files/autocomplete.js` and `dist/SecureNT_files/page-window.js` with both full listing bundles, and `dist/SecureNT_files/nt-localities.js` with the Current warnings bundle. Publish `dist/SecureNT_files/feeds.js`, `dist/SecureNT_files/media-release-card.js`, and all generated `dist/SecureNT_files/*.webp` AWS pictograms with the current-warnings and latest-three bundles. Preserve the relative paths of these shared assets. The ignore rules keep captured assets excluded while allowing these generated dependencies to be tracked. Rebuild and refresh the page and CMS asset versions together when shipping changes.
 
 Validation checklist:
 
@@ -270,7 +271,8 @@ Outputs to `dist/`:
 - `media-releases.css` and `media-releases.js` — standalone assets for the Current warnings page
 - `latest-media-releases.js` — standalone latest-three warnings listing, using `media-releases.css`
 - `SecureNT_files/autocomplete.js` — shared autocomplete, sorting and date dependency
-- `SecureNT_files/media-release-card.js` — shared warning-card rendering, feeds and curation dependency
+- `SecureNT_files/feeds.js` — shared warning-feed dependency for the automatic accordion and warning listings
+- `SecureNT_files/media-release-card.js` — shared warning-card rendering and curation dependency
 - `SecureNT_files/page-window.js` — shared pagination dependency for the full listing bundles
 - `SecureNT_files/*.webp` — generated AWS hazard pictograms imported by the Media releases bundle
 - `pagination.css` — shared pagination styling and list-marker overrides for both listing pages

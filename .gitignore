@@ -3,6 +3,7 @@ SecureNT_files/
 !dist/SecureNT_files/
 dist/SecureNT_files/*
 !dist/SecureNT_files/autocomplete.js
+!dist/SecureNT_files/feeds.js
 !dist/SecureNT_files/media-release-card.js
 !dist/SecureNT_files/nt-localities.js
 !dist/SecureNT_files/page-window.js

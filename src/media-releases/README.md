@@ -107,7 +107,7 @@ the neutral background/text tokens. Decreasing threat uses the same badge
 background/text and card accent as Advice.
 
 Include the existing site theme and icon fonts, `media-releases.css`, and the
-standalone module. Deploy `dist/SecureNT_files/media-release-card.js`,
+standalone module. Deploy `dist/SecureNT_files/feeds.js`, `dist/SecureNT_files/media-release-card.js`,
 `dist/SecureNT_files/autocomplete.js`, and the generated
 `dist/SecureNT_files/*.webp` icons alongside the module, preserving their
 relative paths. The full listings additionally require

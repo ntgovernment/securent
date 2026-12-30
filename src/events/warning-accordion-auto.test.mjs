@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { access, readFile } from "node:fs/promises";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { Window } from "happy-dom";
 import {
   findWarningRecord, initializeAutomaticWarningAccordions, mappedWarningsEndpointForHost,
@@ -14,6 +18,18 @@ const record = {
   location: ["Parts of Daly District", "Arnhem District"],
   blurb: "Warning details",
 };
+
+test("the built accordion feed dependency is available for the Git bridge", async () => {
+  const root = fileURLToPath(new URL("../../", import.meta.url));
+  const chunk = path.join("dist", "SecureNT_files", "feeds.js");
+  const entry = await readFile(path.join(root, "dist", "warning-accordion-auto.js"), "utf8");
+  assert.match(entry, /["']\.\/SecureNT_files\/feeds\.js["']/);
+  await access(path.join(root, chunk));
+
+  const result = spawnSync("git", ["check-ignore", "--no-index", "--quiet", "--", chunk], { cwd: root });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1, "The feed dependency must not be ignored by Git");
+});
 
 function accordionMarkup(options, url = releaseUrl) {
   return `<details class="warning-accordion warning-level-advice"
