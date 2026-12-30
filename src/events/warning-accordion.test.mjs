@@ -80,6 +80,8 @@ test("hovering a warning link preserves its padding against site-wide hover styl
     window.document.body.innerHTML = '<div class="warning-accordion__body"><div><a>Inline link</a></div><a>More information</a></div>';
     assert.equal(window.document.querySelectorAll(linkRule.selectorText).length, 1);
     assert.equal(window.document.querySelector(linkRule.selectorText).textContent, "More information");
+    assert.equal(linkRule.style.display, "inline-flex");
+    assert.equal(linkRule.style.width, "auto");
     assert.notEqual(linkRule.style.paddingBottom, "");
     assert.equal(hoverRule.style.paddingBottom, linkRule.style.paddingBottom);
     assert.equal(hoverRule.style.textDecoration, "underline");
